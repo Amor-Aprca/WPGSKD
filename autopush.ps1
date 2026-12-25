@@ -125,16 +125,16 @@ function Invoke-PushOnce {
 }
 
 function Resolve-Sync {
-    $local = Get-LocalHead
-    if (-not $local) { return $false }
-    $remote = Get-RemoteHead
-    if (-not $remote) { Write-Log "cannot reach remote $Remote/$Branch (network/DNS?)" "WARN"; return $false }
-    if ($local -eq $remote) { return $true }
+    $localHead = Get-LocalHead
+    if (-not $localHead) { return $false }
+    $remoteHead = Get-RemoteHead
+    if (-not $remoteHead) { Write-Log "cannot reach remote $Remote/$Branch (network/DNS?)" "WARN"; return $false }
+    if ($localHead -eq $remoteHead) { return $true }
 
     $push = Invoke-PushOnce
     if ($push.ok) {
-        $remote2 = Get-RemoteHead
-        if ($remote2 -eq $local) { Write-Log "pushed: $local -> $Remote/$Branch"; return $true }
+        $remoteHead2 = Get-RemoteHead
+        if ($remoteHead2 -eq $localHead) { Write-Log "pushed: $localHead -> $Remote/$Branch"; return $true }
     } else {
         Write-Log ("push failed: {0}" -f $push.note) "WARN"
     }
