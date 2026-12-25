@@ -184,25 +184,25 @@ while ($true) {
 
         if (((Get-Date) - $lastRemoteCheck).TotalSeconds -ge $remoteCheckSeconds) {
             $lastRemoteCheck = Get-Date
-            $local = Get-LocalHead
-            $remote = Get-RemoteHead
-            if ($local -and $remote -and $local -eq $remote) {
-                if ($lastState -ne "synced:$local") {
-                    Write-Log "in sync: $local"
-                    Write-Status @{ mode = "watch"; synced = $true; local = $local; remote = $remote }
-                    $lastState = "synced:$local"
+            $localHead = Get-LocalHead
+            $remoteHead = Get-RemoteHead
+            if ($localHead -and $remoteHead -and $localHead -eq $remoteHead) {
+                if ($lastState -ne "synced:$localHead") {
+                    Write-Log "in sync: $localHead"
+                    Write-Status @{ mode = "watch"; synced = $true; local = $localHead; remote = $remoteHead }
+                    $lastState = "synced:$localHead"
                 }
             } else {
                 $ok = Resolve-Sync
-                $local = Get-LocalHead
-                $remote = Get-RemoteHead
+                $localHead = Get-LocalHead
+                $remoteHead = Get-RemoteHead
                 if ($ok) {
-                    Write-Log "in sync: $local"
-                    Write-Status @{ mode = "watch"; synced = $true; local = $local; remote = $remote }
-                    $lastState = "synced:$local"
+                    Write-Log "in sync: $localHead"
+                    Write-Status @{ mode = "watch"; synced = $true; local = $localHead; remote = $remoteHead }
+                    $lastState = "synced:$localHead"
                 } else {
-                    Write-Status @{ mode = "watch"; synced = $false; local = $local; remote = $remote; retry_in_s = $remoteCheckSeconds }
-                    $lastState = "pending:$local"
+                    Write-Status @{ mode = "watch"; synced = $false; local = $localHead; remote = $remoteHead; retry_in_s = $remoteCheckSeconds }
+                    $lastState = "pending:$localHead"
                 }
             }
         } elseif (((Get-Date) - $lastHeartbeat).TotalSeconds -ge 30) {
