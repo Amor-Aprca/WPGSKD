@@ -163,8 +163,10 @@ if (-not $mutex.WaitOne(0)) {
 
 Write-Log "watching $Repo (debounce ${DebounceSeconds}s, poll ${PollSeconds}s, retry ${RetrySeconds}s)"
 $firstDirty = $null
-$lastPushTry = [datetime]::MinValue
+$lastRemoteCheck = [datetime]::MinValue
+$lastHeartbeat = [datetime]::MinValue
 $lastState = ""
+$remoteCheckSeconds = [Math]::Max($RetrySeconds, 15)
 
 while ($true) {
     try {
@@ -172,34 +174,41 @@ while ($true) {
         if ($dirty.Count -gt 0) {
             if ($null -eq $firstDirty) { $firstDirty = Get-Date }
             if (((Get-Date) - $firstDirty).TotalSeconds -ge $DebounceSeconds) {
-                [void](Invoke-Committing -CommitMessage $Message)
+                $didCommit = Invoke-Committing -CommitMessage $Message
                 $firstDirty = $null
-                $lastPushTry = [datetime]::MinValue
+                if ($didCommit) { $lastRemoteCheck = [datetime]::MinValue }
             }
         } else {
             $firstDirty = $null
         }
 
-        $local = Get-LocalHead
-        $remote = Get-RemoteHead
-        if ($local -and $remote -and $local -eq $remote) {
-            if ($lastState -ne "synced:$local") {
-                Write-Log "in sync: $local"
-                Write-Status @{ mode = "watch"; synced = $true; local = $local; remote = $remote }
-                $lastState = "synced:$local"
-            }
-        } elseif (((Get-Date) - $lastPushTry).TotalSeconds -ge $RetrySeconds) {
-            $lastPushTry = Get-Date
-            $ok = Resolve-Sync
+        if (((Get-Date) - $lastRemoteCheck).TotalSeconds -ge $remoteCheckSeconds) {
+            $lastRemoteCheck = Get-Date
             $local = Get-LocalHead
             $remote = Get-RemoteHead
-            if ($ok) {
-                Write-Status @{ mode = "watch"; synced = $true; local = $local; remote = $remote }
-                $lastState = "synced:$local"
+            if ($local -and $remote -and $local -eq $remote) {
+                if ($lastState -ne "synced:$local") {
+                    Write-Log "in sync: $local"
+                    Write-Status @{ mode = "watch"; synced = $true; local = $local; remote = $remote }
+                    $lastState = "synced:$local"
+                }
             } else {
-                Write-Status @{ mode = "watch"; synced = $false; local = $local; remote = $remote; retry_in_s = $RetrySeconds }
-                $lastState = "pending:$local"
+                $ok = Resolve-Sync
+                $local = Get-LocalHead
+                $remote = Get-RemoteHead
+                if ($ok) {
+                    Write-Log "in sync: $local"
+                    Write-Status @{ mode = "watch"; synced = $true; local = $local; remote = $remote }
+                    $lastState = "synced:$local"
+                } else {
+                    Write-Status @{ mode = "watch"; synced = $false; local = $local; remote = $remote; retry_in_s = $remoteCheckSeconds }
+                    $lastState = "pending:$local"
+                }
             }
+        } elseif (((Get-Date) - $lastHeartbeat).TotalSeconds -ge 30) {
+            $lastHeartbeat = Get-Date
+            # idle heartbeat so the status file proves the watcher is alive
+            Write-Status @{ mode = "watch"; synced = ($lastState -like "synced:*"); local = (Get-LocalHead); remote = $null; note = "idle heartbeat" }
         }
     } catch {
         Write-Log ("loop error: {0}" -f $_.Exception.Message) "ERROR"
